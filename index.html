@@ -534,15 +534,59 @@
 
         <!-- 탭 2: 이번 주 설교 본문 등록 -->
         <div id="churchTabRegister" class="hidden space-y-4">
+          <!-- 등록된 구절 선택 영역 -->
+          <div class="bg-amber-50/90 rounded-2xl p-3.5 border border-amber-300 space-y-2">
+            <div class="flex items-center justify-between flex-wrap gap-1">
+              <label for="teacherPresetSelect" class="text-xs font-bold text-choco flex items-center gap-1.5">
+                <i class="fa-solid fa-book-open text-coral"></i>
+                <span>등록된 성경 구절에서 선택하여 불러오기</span>
+              </label>
+              <span class="text-[11px] text-warmgray">구절을 고르면 아래 칸이 자동으로 채워져요</span>
+            </div>
+            <div class="flex gap-2">
+              <select
+                id="teacherPresetSelect"
+                onchange="handleTeacherPresetSelect()"
+                class="flex-1 px-3.5 py-2.5 rounded-xl bg-white border border-amber-300 text-sm font-bold text-choco focus:border-coral focus:outline-none cursor-pointer"
+              ></select>
+              <button
+                type="button"
+                onclick="resetTeacherFormForNew()"
+                class="px-3.5 py-2.5 rounded-xl bg-white hover:bg-butter text-coralDark font-bold text-xs border border-amber-300 transition cursor-pointer shrink-0"
+              >
+                + 새 구절 직접 입력
+              </button>
+            </div>
+          </div>
+
           <form id="teacherRegisterForm" onsubmit="saveTeacherWeeklySermon(event)" class="space-y-3.5">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label class="block text-xs font-bold text-choco mb-1">성경 구절 *</label>
-                <input id="inputTeacherRef" type="text" required class="w-full px-3.5 py-2.5 rounded-xl bg-cream border border-amber-300 text-sm" />
+                <div class="flex gap-1.5">
+                  <input
+                    id="inputTeacherRef"
+                    type="text"
+                    required
+                    placeholder="예: 잠언 3:5, 시편 121:1"
+                    onkeydown="if(event.key === 'Enter'){ event.preventDefault(); autoFillPassageWithAI(); }"
+                    class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-cream border border-amber-300 text-sm"
+                  />
+                  <button
+                    id="btnAiAutoFill"
+                    type="button"
+                    onclick="autoFillPassageWithAI()"
+                    class="px-3 py-2.5 rounded-xl bg-sage hover:bg-teal-800 text-white font-bold text-xs transition cursor-pointer shrink-0 flex items-center gap-1 shadow-xs"
+                    title="성경 구절만 입력하고 누르면 아래 내용이 자동으로 채워집니다"
+                  >
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    <span id="btnAiAutoFillLabel">AI 자동 채우기</span>
+                  </button>
+                </div>
               </div>
               <div>
                 <label class="block text-xs font-bold text-choco mb-1">설교 제목</label>
-                <input id="inputTeacherTitle" type="text" class="w-full px-3.5 py-2.5 rounded-xl bg-cream border border-amber-300 text-sm" />
+                <input id="inputTeacherTitle" type="text" placeholder="예: 하나님이 세상을 만드셨어요" class="w-full px-3.5 py-2.5 rounded-xl bg-cream border border-amber-300 text-sm" />
               </div>
             </div>
 
@@ -928,16 +972,37 @@
     let isLargeText = false;
 
     function initApp() {
-      const savedCustom = localStorage.getItem("kidsBible_weeklyCustom");
-      if (savedCustom) {
+      const savedCustomList = localStorage.getItem("kidsBible_customPassages");
+      if (savedCustomList) {
         try {
-          const parsed = JSON.parse(savedCustom);
-          if (parsed && parsed.ref && parsed.original) {
-            PRESET_DATA[parsed.ref] = parsed;
-            weeklySermonKey = parsed.ref;
+          const parsedMap = JSON.parse(savedCustomList);
+          if (parsedMap && typeof parsedMap === "object") {
+            Object.keys(parsedMap).forEach((k) => {
+              if (parsedMap[k] && parsedMap[k].ref && parsedMap[k].original) {
+                PRESET_DATA[k] = parsedMap[k];
+              }
+            });
           }
         } catch (e) {
-          // 저장된 커스텀 데이터가 손상된 경우 기본값 유지
+          // 저장된 목록 데이터가 손상된 경우 무시
+        }
+      }
+
+      const savedWeeklyKey = localStorage.getItem("kidsBible_weeklyKey");
+      if (savedWeeklyKey && PRESET_DATA[savedWeeklyKey]) {
+        weeklySermonKey = savedWeeklyKey;
+      } else {
+        const savedCustom = localStorage.getItem("kidsBible_weeklyCustom");
+        if (savedCustom) {
+          try {
+            const parsed = JSON.parse(savedCustom);
+            if (parsed && parsed.ref && parsed.original) {
+              PRESET_DATA[parsed.ref] = parsed;
+              weeklySermonKey = parsed.ref;
+            }
+          } catch (e) {
+            // 저장된 커스텀 데이터가 손상된 경우 기본값 유지
+          }
         }
       }
 
@@ -964,14 +1029,17 @@
       const gateEl = document.getElementById("teacherAuthGate");
       const contentEl = document.getElementById("churchUnlockedContent");
       const errEl = document.getElementById("teacherAuthError");
+      const pinInput = document.getElementById("teacherPinInput");
+
       if (!gateEl || !contentEl) return;
 
-      gateEl.classList.toggle("hidden", isTeacherUnlocked);
-      contentEl.classList.toggle("hidden", !isTeacherUnlocked);
-      if (errEl) errEl.classList.add("hidden");
-
-      if (!isTeacherUnlocked) {
-        const pinInput = document.getElementById("teacherPinInput");
+      if (isTeacherUnlocked) {
+        gateEl.classList.add("hidden");
+        contentEl.classList.remove("hidden");
+      } else {
+        gateEl.classList.remove("hidden");
+        contentEl.classList.add("hidden");
+        if (errEl) errEl.classList.add("hidden");
         if (pinInput) {
           pinInput.value = "";
           setTimeout(() => pinInput.focus(), 50);
@@ -982,66 +1050,131 @@
     function verifyTeacherPin() {
       const pinInput = document.getElementById("teacherPinInput");
       const errEl = document.getElementById("teacherAuthError");
-      if (!pinInput) return;
+      const entered = (pinInput ? pinInput.value : "").trim();
 
-      const entered = pinInput.value.trim();
       if (entered === getTeacherPin()) {
         isTeacherUnlocked = true;
-        pinInput.value = "";
         if (errEl) errEl.classList.add("hidden");
         renderTeacherAuthState();
-        updateChurchExportPreview();
-        showToast("사역자·선생님 인증이 완료되었어요!", "✅");
+        showToast("사역자·선생님 인증이 완료되었어요!", "🔓");
       } else {
         if (errEl) errEl.classList.remove("hidden");
-        pinInput.focus();
-        pinInput.select();
+        if (pinInput) {
+          pinInput.value = "";
+          pinInput.focus();
+        }
       }
     }
 
     function lockTeacherRegister() {
       isTeacherUnlocked = false;
-      const pinBox = document.getElementById("pinChangeBox");
-      if (pinBox) pinBox.classList.add("hidden");
+      const changeBox = document.getElementById("pinChangeBox");
+      if (changeBox) changeBox.classList.add("hidden");
       renderTeacherAuthState();
       showToast("교회 모드가 잠겼습니다.", "🔒");
     }
 
     function togglePinChangeBox() {
-      const pinBox = document.getElementById("pinChangeBox");
-      if (pinBox) pinBox.classList.toggle("hidden");
+      const changeBox = document.getElementById("pinChangeBox");
+      if (!changeBox) return;
+      changeBox.classList.toggle("hidden");
+      if (!changeBox.classList.contains("hidden")) {
+        const newInput = document.getElementById("newTeacherPinInput");
+        if (newInput) newInput.focus();
+      }
     }
 
     function updateTeacherPin() {
-      const newPinEl = document.getElementById("newTeacherPinInput");
-      if (!newPinEl) return;
-      const val = newPinEl.value.trim();
-      if (val.length < 4) {
-        showToast("비밀번호는 4자리 이상으로 입력해 주세요.", "⚠️");
+      const newInput = document.getElementById("newTeacherPinInput");
+      const nextPin = (newInput ? newInput.value : "").trim();
+      if (!/^\d{4,8}$/.test(nextPin)) {
+        showToast("비밀번호는 4~8자리 숫자로 입력해 주세요!", "⚠️");
         return;
       }
-      localStorage.setItem("kidsBible_teacherPin", val);
-      newPinEl.value = "";
+      localStorage.setItem("kidsBible_teacherPin", nextPin);
+      if (newInput) newInput.value = "";
       document.getElementById("pinChangeBox").classList.add("hidden");
       showToast("사역자·선생님 비밀번호가 변경되었어요!", "✅");
     }
 
-    function openChurchModal(initialTab = "export") {
-      const weekly = PRESET_DATA[weeklySermonKey] || currentPassage;
-      document.getElementById("inputTeacherRef").value = weekly.ref;
-      document.getElementById("inputTeacherTitle").value = weekly.subtitle || "";
-      document.getElementById("inputTeacherOriginal").value = weekly.original;
-      document.getElementById("inputTeacherNewTrans").value = weekly.newTrans || "";
-      document.getElementById("inputTeacherEasy").value = weekly.easy;
+    function populateTeacherPresetSelect(selectedKey) {
+      const selectEl = document.getElementById("teacherPresetSelect");
+      if (!selectEl) return;
 
-      const w1 = weekly.words?.[0] || {};
-      const w2 = weekly.words?.[1] || {};
+      const keys = Object.keys(PRESET_DATA);
+      const optionsHtml = keys.map((k) => {
+        const item = PRESET_DATA[k];
+        const weeklyBadge = k === weeklySermonKey ? " [현재 이번 주 설교]" : "";
+        return `<option value="${escapeAttr(k)}">${escapeHtml(item.emoji || "📖")} ${escapeHtml(item.ref)} · ${escapeHtml(item.subtitle || "어린이 말씀")}${weeklyBadge}</option>`;
+      }).join("");
+
+      selectEl.innerHTML = `${optionsHtml}<option value="__new__">✏️ 새 성경 구절 직접 입력하기...</option>`;
+
+      if (selectedKey && PRESET_DATA[selectedKey]) {
+        selectEl.value = selectedKey;
+      } else {
+        selectEl.value = "__new__";
+      }
+    }
+
+    function fillTeacherFormWithPassage(passage) {
+      if (!passage) return;
+      document.getElementById("inputTeacherRef").value = passage.ref || "";
+      document.getElementById("inputTeacherTitle").value = passage.subtitle || "";
+      document.getElementById("inputTeacherOriginal").value = passage.original || "";
+      document.getElementById("inputTeacherNewTrans").value = passage.newTrans || "";
+      document.getElementById("inputTeacherEasy").value = passage.easy || "";
+
+      const w1 = passage.words?.[0] || {};
+      const w2 = passage.words?.[1] || {};
       document.getElementById("inputWord1").value = w1.word || "";
       document.getElementById("inputWord1Meaning").value = w1.meaning || "";
       document.getElementById("inputWord1Example").value = w1.example || "";
       document.getElementById("inputWord2").value = w2.word || "";
       document.getElementById("inputWord2Meaning").value = w2.meaning || "";
       document.getElementById("inputWord2Example").value = w2.example || "";
+    }
+
+    function handleTeacherPresetSelect() {
+      const selectEl = document.getElementById("teacherPresetSelect");
+      if (!selectEl) return;
+
+      const selectedKey = selectEl.value;
+      if (selectedKey === "__new__") {
+        resetTeacherFormForNew();
+        return;
+      }
+
+      const target = PRESET_DATA[selectedKey];
+      if (target) {
+        fillTeacherFormWithPassage(target);
+        showToast(`'${target.ref}' 말씀을 불러왔어요. 필요한 부분을 수정해 저장하세요!`, "📖");
+      }
+    }
+
+    function resetTeacherFormForNew() {
+      const selectEl = document.getElementById("teacherPresetSelect");
+      if (selectEl) selectEl.value = "__new__";
+
+      document.getElementById("inputTeacherRef").value = "";
+      document.getElementById("inputTeacherTitle").value = "";
+      document.getElementById("inputTeacherOriginal").value = "";
+      document.getElementById("inputTeacherNewTrans").value = "";
+      document.getElementById("inputTeacherEasy").value = "";
+      document.getElementById("inputWord1").value = "";
+      document.getElementById("inputWord1Meaning").value = "";
+      document.getElementById("inputWord1Example").value = "";
+      document.getElementById("inputWord2").value = "";
+      document.getElementById("inputWord2Meaning").value = "";
+      document.getElementById("inputWord2Example").value = "";
+      document.getElementById("inputTeacherRef").focus();
+    }
+
+    function openChurchModal(initialTab = "export") {
+      const targetKey = PRESET_DATA[weeklySermonKey] ? weeklySermonKey : currentPassage.ref;
+      const weekly = PRESET_DATA[targetKey] || currentPassage;
+      populateTeacherPresetSelect(targetKey);
+      fillTeacherFormWithPassage(weekly);
 
       switchChurchTab(initialTab);
       updateChurchExportPreview();
@@ -1704,12 +1837,13 @@ ${quizLines}${shareUrl ? `\n\n👉 모바일 말씀 돋보기 바로 열기:\n${
       const newTrans = document.getElementById("inputTeacherNewTrans").value.trim() || original;
       const easy = document.getElementById("inputTeacherEasy").value.trim();
 
+      const existing = PRESET_DATA[ref];
       const words = [];
       const w1 = document.getElementById("inputWord1").value.trim();
       if (w1) {
         words.push({
           word: w1,
-          emoji: "💡",
+          emoji: existing?.words?.[0]?.emoji || "💡",
           meaning: document.getElementById("inputWord1Meaning").value.trim() || "성경에 나오는 중요한 단어예요.",
           example: document.getElementById("inputWord1Example").value.trim()
         });
@@ -1718,38 +1852,51 @@ ${quizLines}${shareUrl ? `\n\n👉 모바일 말씀 돋보기 바로 열기:\n${
       if (w2) {
         words.push({
           word: w2,
-          emoji: "✨",
+          emoji: existing?.words?.[1]?.emoji || "✨",
           meaning: document.getElementById("inputWord2Meaning").value.trim() || "성경에 나오는 중요한 단어예요.",
           example: document.getElementById("inputWord2Example").value.trim()
         });
       }
 
-      const generatedQuizzes = [];
-      if (words[0]) {
-        generatedQuizzes.push({
-          question: `'${words[0].word}'의 뜻으로 알맞은 것은 무엇일까요?`,
-          choices: [
-            { text: words[0].meaning, correct: true },
-            { text: "오늘 점심에 먹는 맛있는 간식", correct: false }
-          ],
-          explanation: `맞아요! '${words[0].word}'는 ${words[0].meaning}`
+      // 기존 구절에 3개 이상 단어가 있던 경우 나머지 단어 유지
+      if (existing && Array.isArray(existing.words) && existing.words.length > 2) {
+        existing.words.slice(2).forEach((extraWord) => {
+          if (original.includes(extraWord.word) && !words.some((w) => w.word === extraWord.word)) {
+            words.push(extraWord);
+          }
         });
       }
-      if (words[1]) {
-        generatedQuizzes.push({
-          question: `'${words[1].word}'은(는) 어떤 뜻일까요?`,
-          choices: [
-            { text: words[1].meaning, correct: true },
-            { text: "놀이터에서 타는 미끄럼틀", correct: false }
-          ],
-          explanation: `잘했어요! '${words[1].word}'는 ${words[1].meaning}`
-        });
+
+      let generatedQuizzes = [];
+      if (existing && Array.isArray(existing.quizzes) && existing.quizzes.length > 0 && existing.original === original) {
+        generatedQuizzes = existing.quizzes;
+      } else {
+        if (words[0]) {
+          generatedQuizzes.push({
+            question: `'${words[0].word}'의 뜻으로 알맞은 것은 무엇일까요?`,
+            choices: [
+              { text: words[0].meaning, correct: true },
+              { text: "오늘 점심에 먹는 맛있는 간식", correct: false }
+            ],
+            explanation: `맞아요! '${words[0].word}'는 ${words[0].meaning}`
+          });
+        }
+        if (words[1]) {
+          generatedQuizzes.push({
+            question: `'${words[1].word}'은(는) 어떤 뜻일까요?`,
+            choices: [
+              { text: words[1].meaning, correct: true },
+              { text: "놀이터에서 타는 미끄럼틀", correct: false }
+            ],
+            explanation: `잘했어요! '${words[1].word}'는 ${words[1].meaning}`
+          });
+        }
       }
 
       const newPassageObj = {
         ref,
         subtitle,
-        emoji: "📌",
+        emoji: existing?.emoji || "📌",
         original,
         newTrans,
         easy,
@@ -1759,12 +1906,143 @@ ${quizLines}${shareUrl ? `\n\n👉 모바일 말씀 돋보기 바로 열기:\n${
 
       PRESET_DATA[ref] = newPassageObj;
       weeklySermonKey = ref;
+
+      let customMap = {};
+      try {
+        customMap = JSON.parse(localStorage.getItem("kidsBible_customPassages") || "{}");
+      } catch (e) {
+        customMap = {};
+      }
+      customMap[ref] = newPassageObj;
+      localStorage.setItem("kidsBible_customPassages", JSON.stringify(customMap));
+      localStorage.setItem("kidsBible_weeklyKey", ref);
       localStorage.setItem("kidsBible_weeklyCustom", JSON.stringify(newPassageObj));
 
+      populateTeacherPresetSelect(ref);
       updateWeeklyBanner();
       selectPassage(ref);
       switchChurchTab("export");
-      showToast("이번 주 설교가 저장되었어요! 주보·PPT 정리 탭에서 바로 복사할 수 있어요.", "✅");
+      showToast(`'${ref}' 말씀이 이번 주 설교로 저장되었어요!`, "✅");
+    }
+
+    // =========================================================================
+    // 6. Gemini AI 기반 성경 구절 자동 채우기
+    // =========================================================================
+    async function fetchWithExponentialBackoff(url, options, maxRetries = 4) {
+      let delay = 1000;
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          const response = await fetch(url, options);
+          if (response.ok) return response;
+          if (response.status !== 429 && response.status < 500) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+        } catch (err) {
+          if (attempt === maxRetries) throw err;
+        }
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        delay *= 2;
+      }
+    }
+
+    async function autoFillPassageWithAI() {
+      const refInput = document.getElementById("inputTeacherRef");
+      const rawRef = (refInput ? refInput.value : "").trim().replace(/\s+/g, " ");
+      if (!rawRef) {
+        showToast("먼저 성경 구절을 입력해 주세요! (예: 잠언 3:5)", "🔎");
+        if (refInput) refInput.focus();
+        return;
+      }
+
+      // 이미 내장된 구절과 정확히 일치하면 즉시 불러오기
+      if (PRESET_DATA[rawRef]) {
+        fillTeacherFormWithPassage(PRESET_DATA[rawRef]);
+        showToast(`기존에 등록된 '${rawRef}' 말씀을 바로 채워드렸어요!`, "📖");
+        return;
+      }
+
+      const btn = document.getElementById("btnAiAutoFill");
+      const label = document.getElementById("btnAiAutoFillLabel");
+      if (btn) btn.disabled = true;
+      if (label) label.textContent = "자동 작성 중...";
+
+      try {
+        const apiKey = "";
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+        const systemInstruction =
+          "당신은 한국 교회 유아·유치부(만 5~7세) 말씀 교육 전문가입니다. " +
+          "사용자가 입력한 성경 구절에 대해 정확한 한국어 개역개정판 성경 원문과 표준새번역 성경 구절을 제시하고, " +
+          "만 5~7세 어린이가 이해할 수 있는 따뜻하고 다정한 구연동화 톤의 쉬운 풀이와, 개역개정 원문 안에 실제 포함된 어려운 단어 2개의 뜻과 일상 비유 예시를 JSON으로 작성하세요.";
+
+        const userQuery = `성경 구절 "${rawRef}"의 내용을 유아·유치부 말씀 돋보기 양식에 맞춰 채워주세요. 어려운 단어(word1, word2)는 반드시 개역개정 원문(original) 안에 실제로 들어있는 단어여야 합니다.`;
+
+        const payload = {
+          contents: [{ parts: [{ text: userQuery }] }],
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          generationConfig: {
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: "OBJECT",
+              properties: {
+                subtitle: { type: "STRING", description: "5~7세 눈높이의 따뜻한 설교 제목 (15자 내외)" },
+                original: { type: "STRING", description: "개역개정판 성경 원문 (장·절 번호 제외, 본문만)" },
+                newTrans: { type: "STRING", description: "새번역성경 구절 (장·절 번호 제외, 본문만)" },
+                easy: { type: "STRING", description: "5~7세 어린이 눈높이 쉬운 풀이 (과도한 유아어 없이 따뜻한 선생님 말투 2~3문장)" },
+                word1: { type: "STRING", description: "개역개정 원문 속 5~7세가 어려워할 첫 번째 단어" },
+                word1Meaning: { type: "STRING", description: "첫 번째 단어의 쉬운 뜻풀이 한 문장" },
+                word1Example: { type: "STRING", description: "첫 번째 단어를 이해하기 위한 일상 비유 예시 한 문장" },
+                word2: { type: "STRING", description: "개역개정 원문 속 5~7세가 어려워할 두 번째 단어" },
+                word2Meaning: { type: "STRING", description: "두 번째 단어의 쉬운 뜻풀이 한 문장" },
+                word2Example: { type: "STRING", description: "두 번째 단어를 이해하기 위한 일상 비유 예시 한 문장" }
+              },
+              required: [
+                "subtitle",
+                "original",
+                "newTrans",
+                "easy",
+                "word1",
+                "word1Meaning",
+                "word1Example",
+                "word2",
+                "word2Meaning",
+                "word2Example"
+              ]
+            }
+          }
+        };
+
+        const response = await fetchWithExponentialBackoff(apiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        const result = await response.json();
+        const jsonText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!jsonText) {
+          throw new Error("응답 데이터가 비어 있습니다.");
+        }
+
+        const parsed = JSON.parse(jsonText);
+        document.getElementById("inputTeacherTitle").value = parsed.subtitle || "";
+        document.getElementById("inputTeacherOriginal").value = parsed.original || "";
+        document.getElementById("inputTeacherNewTrans").value = parsed.newTrans || "";
+        document.getElementById("inputTeacherEasy").value = parsed.easy || "";
+        document.getElementById("inputWord1").value = parsed.word1 || "";
+        document.getElementById("inputWord1Meaning").value = parsed.word1Meaning || "";
+        document.getElementById("inputWord1Example").value = parsed.word1Example || "";
+        document.getElementById("inputWord2").value = parsed.word2 || "";
+        document.getElementById("inputWord2Meaning").value = parsed.word2Meaning || "";
+        document.getElementById("inputWord2Example").value = parsed.word2Example || "";
+
+        showToast(`'${rawRef}' 말씀 내용이 자동으로 채워졌어요! 확인 후 저장해 주세요.`, "✨");
+      } catch (error) {
+        showToast("자동 채우기에 실패했어요. 구절 표기를 확인하거나 직접 입력해 주세요.", "⚠️");
+      } finally {
+        if (btn) btn.disabled = false;
+        if (label) label.textContent = "AI 자동 채우기";
+      }
     }
 
     function showToast(msg, icon = "✨") {
